@@ -120,8 +120,6 @@ import app.uuob.kit.SettingsSheet
 import app.uuob.kit.Stack
 import app.uuob.kit.TimeField
 import app.uuob.kit.Tokens
-import app.uuob.kit.UpdateButton
-import app.uuob.kit.Updater
 import app.uuob.kit.Uuob
 import app.uuob.kit.UuobSettings
 import app.uuob.kit.WebField
@@ -335,7 +333,7 @@ class TasksModel(private val ctx: Context) {
 }
 
 @Composable
-fun TasksScreen(model: TasksModel, updater: Updater) {
+fun TasksScreen(model: TasksModel) {
   LaunchedEffect(Unit) { model.start() }
   // Written again whenever tasks or the setting change, and every hour, as the window moves on.
   LaunchedEffect(Unit) { while (true) { delay(3_600_000); model.hourTick++ } }
@@ -350,7 +348,7 @@ fun TasksScreen(model: TasksModel, updater: Updater) {
   val shown = s.optJSONObject("current")?.optString("color")
   val accent = if (shown.isNullOrEmpty() || shown == "gray") MaterialTheme.colorScheme.primary else Colors.of(shown)
   ShortcutsHost(tasksShortcuts(model)) {
-    SidebarScaffold(model.drawerOpen, { model.drawerOpen = it }, sidebar = { Sidebar(model, s, updater, Modifier.weight(1f)) }, rail = { TasksRail(model, s) }, footer = {
+    SidebarScaffold(model.drawerOpen, { model.drawerOpen = it }, sidebar = { Sidebar(model, s, Modifier.weight(1f)) }, rail = { TasksRail(model, s) }, footer = {
       SidebarRow("Settings", onClick = { model.drawerOpen = false; model.settingsOpen = true }, leading = { Icon24("settings", size = 19.dp, tint = Tokens.text2) })
     }) {
       Accent(accent) { MainList(model, s) }
@@ -395,9 +393,8 @@ private fun Circle(color: Color, size: Int, icon: String, iconSize: Int, stroke:
 
 /** The sidebar (the kit's): the views, the lists, New list, Settings. */
 @Composable
-private fun Sidebar(model: TasksModel, s: JSONObject, updater: Updater, modifier: Modifier) {
+private fun Sidebar(model: TasksModel, s: JSONObject, modifier: Modifier) {
   Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) { UpdateButton(updater) }
     objects(s.getJSONArray("smart").toString()).forEach { sm ->
       SidebarRow(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }, leading = { Circle(tint(sm.optString("color")), 22, sm.optString("icon"), 13) }) {
         Text("${sm.optInt("count")}", fontSize = 14.sp)

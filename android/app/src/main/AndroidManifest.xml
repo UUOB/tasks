@@ -3,8 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Alerts are this app's own notifications (AlertReceiver). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The update button hands a downloaded update to the system installer. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- So this app can open UUOB (uuob://) for the user to allow the connection. -->
     <queries>
         <intent>
@@ -40,6 +38,5 @@
                 <action android:name="app.uuob.SHOW_ALERT" />
             </intent-filter>
         </receiver>
-        <receiver android:name="app.uuob.kit.UpdateReceiver" android:exported="false" />
     </application>
 </manifest>
