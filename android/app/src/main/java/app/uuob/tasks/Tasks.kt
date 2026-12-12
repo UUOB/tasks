@@ -18,7 +18,10 @@ import app.uuob.kit.RowsLabel
 import app.uuob.kit.Shortcuts
 import app.uuob.kit.ShortcutsHost
 import app.uuob.kit.SidebarRow
+import app.uuob.kit.SidebarAdd
+import app.uuob.kit.FormActions
 import app.uuob.kit.SidebarScaffold
+import app.uuob.kit.SettingsFoot
 import app.uuob.kit.LocalDrawerMode
 import app.uuob.kit.Toolbar
 import android.content.Context
@@ -110,7 +113,14 @@ import app.uuob.kit.Colors
 import app.uuob.kit.Empty
 import app.uuob.kit.Icon24
 import app.uuob.kit.IconBtn
-import app.uuob.kit.LargeTitle
+import app.uuob.kit.Edge
+import app.uuob.kit.ColorSwatches
+import app.uuob.kit.DateField
+import app.uuob.kit.ItemRow
+import app.uuob.kit.Narrow
+import app.uuob.kit.Select
+import app.uuob.kit.WebSwitch
+import app.uuob.kit.pagePadding
 import app.uuob.kit.Pill
 import app.uuob.kit.SectionLabel
 import app.uuob.kit.Segmented
@@ -349,7 +359,7 @@ fun TasksScreen(model: TasksModel) {
   val accent = if (shown.isNullOrEmpty() || shown == "gray") MaterialTheme.colorScheme.primary else Colors.of(shown)
   ShortcutsHost(tasksShortcuts(model)) {
     SidebarScaffold(model.drawerOpen, { model.drawerOpen = it }, sidebar = { Sidebar(model, s, Modifier.weight(1f)) }, rail = { TasksRail(model, s) }, footer = {
-      SidebarRow("Settings", onClick = { model.drawerOpen = false; model.settingsOpen = true }, leading = { Icon24("settings", size = 19.dp, tint = Tokens.text2) })
+      SettingsFoot { model.settingsOpen = true }
     }) {
       Accent(accent) { MainList(model, s) }
     }
@@ -361,7 +371,7 @@ fun TasksScreen(model: TasksModel) {
   if (model.settingsOpen) {
     SettingsSheet(onClose = { model.settingsOpen = false }) {
       SettingsGroup("Tasks") {
-        SettingsRow("Alerts at a task's time", icon = "bell", last = true) { Segmented(listOf("On", "Off"), if (model.alerts) 0 else 1) { model.changeAlerts(it == 0) } }
+        SettingsRow("Alerts at a task’s time", icon = "bell", last = true) { WebSwitch(model.alerts, { model.changeAlerts(it) }) }
       }
     }
   }
@@ -396,20 +406,20 @@ private fun Circle(color: Color, size: Int, icon: String, iconSize: Int, stroke:
 private fun Sidebar(model: TasksModel, s: JSONObject, modifier: Modifier) {
   Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
     objects(s.getJSONArray("smart").toString()).forEach { sm ->
-      SidebarRow(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }, leading = { Circle(tint(sm.optString("color")), 22, sm.optString("icon"), 13) }) {
-        Text("${sm.optInt("count")}", fontSize = 14.sp)
+      SidebarRow(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }, leading = { Circle(tint(sm.optString("color")), 20, sm.optString("icon"), 11) }) {
+        Text("${sm.optInt("count")}", fontSize = 13.sp)
       }
     }
     val lists = objects(s.getJSONArray("lists").toString())
     if (lists.isNotEmpty()) RowsLabel("My lists", Modifier.padding(start = 10.dp, bottom = 4.dp))
     lists.forEach { l ->
-      SidebarRow(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }, leading = { Circle(Colors.of(l.optString("color")), 22, "list", 12, 2.4f) }) {
+      SidebarRow(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }, leading = { Circle(Colors.of(l.optString("color")), 20, "list", 11, 2.4f) }) {
         if (l.optBoolean("shared")) Icon24("people", size = 15.dp, tint = Tokens.text3)
-        Text("${l.optInt("count")}", fontSize = 14.sp)
+        Text("${l.optInt("count")}", fontSize = 13.sp)
       }
     }
     Spacer(Modifier.height(4.dp))
-    SidebarRow("New list", onClick = { model.drawerOpen = false; model.newList() }, leading = { Icon24("plus", size = 18.dp, stroke = 2f, tint = Tokens.text2) })
+    SidebarAdd("New list", { model.drawerOpen = false; model.newList() })
   }
 }
 
@@ -418,12 +428,12 @@ private fun Sidebar(model: TasksModel, s: JSONObject, modifier: Modifier) {
 private fun ColumnScope.TasksRail(model: TasksModel, s: JSONObject) {
   Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
     objects(s.getJSONArray("smart").toString()).forEach { sm ->
-      RailButton(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }) { Circle(tint(sm.optString("color")), 24, sm.optString("icon"), 14) }
+      RailButton(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }) { Circle(tint(sm.optString("color")), 20, sm.optString("icon"), 11) }
     }
     val lists = objects(s.getJSONArray("lists").toString())
     if (lists.isNotEmpty()) Box(Modifier.padding(vertical = 6.dp).width(28.dp).height(1.dp).background(Tokens.line))
     lists.forEach { l ->
-      RailButton(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }) { Circle(Colors.of(l.optString("color")), 22, "list", 12, 2.4f) }
+      RailButton(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }) { Circle(Colors.of(l.optString("color")), 20, "list", 11, 2.4f) }
     }
     RailIcon("plus", "New list") { model.newList() }
   }
@@ -437,24 +447,24 @@ private fun MainList(model: TasksModel, s: JSONObject) {
   val groups = objects(s.getJSONArray("groups").toString())
   BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     val phone = LocalDrawerMode.current
-    val wide = maxWidth >= 720.dp
+    val narrow = maxWidth < Narrow
     LazyColumn(
       Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-      contentPadding = PaddingValues(start = if (wide) 28.dp else 14.dp, end = if (wide) 28.dp else 14.dp, top = if (wide) 26.dp else 12.dp, bottom = 80.dp),
+      contentPadding = pagePadding(narrow),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       item(key = "header") {
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
           val color = current.optString("color")
           val title = buildAnnotatedString {
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (color == "gray") MaterialTheme.colorScheme.onSurface else Colors.of(color))) { append(current.optString("name")) }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (color == "gray") MaterialTheme.colorScheme.onSurface else Colors.text(color))) { append(current.optString("name")) }
             withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Tokens.text3)) { append(" ${s.optInt("count")}") }
           }
-          Toolbar(title, compact = !wide, menu = if (phone) ({ model.drawerOpen = true }) else null) {
+          Toolbar(title, compact = narrow, menu = if (phone) ({ model.drawerOpen = true }) else null) {
             if (list != null) {
               val from = list.optJSONObject("from") != null
-              IconBtn(if (from) "people" else "edit", { model.listSheet = JSONObject(list.toString()) }, size = 19.dp, description = if (from) "About this list" else "Edit list")
-              if (!from) IconBtn("share", { model.share(list.optString("id")) }, size = 19.dp, description = "Share list")
+              IconBtn(if (from) "people" else "edit", { model.listSheet = JSONObject(list.toString()) }, size = 19.dp, description = if (from) "About this list" else "Edit list", edge = if (from) Edge.End else Edge.None)
+              if (!from) IconBtn("share", { model.share(list.optString("id")) }, size = 19.dp, description = "Share list", edge = Edge.End)
             }
           }
           val note = list?.optString("note").orEmpty()
@@ -469,14 +479,11 @@ private fun MainList(model: TasksModel, s: JSONObject) {
       groups.forEach { g ->
         val key = g.optString("key")
         if (key.isNotEmpty()) item(key = "day-$key") {
-          Text(key, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(start = 4.dp, top = 22.dp, bottom = 6.dp).animateItem())
+          SectionLabel(key, Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 28.dp, bottom = 6.dp).animateItem())
         }
         val items = objects(g.getJSONArray("items").toString())
         itemsIndexed(items, key = { _, it -> it.optString("container") + "/" + it.optString("id") }) { i, x ->
-          Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().animateItem()) {
-            TaskRow(model, x)
-            if (i < items.size - 1) Box(Modifier.padding(start = 46.dp).fillMaxWidth().height(1.dp).background(Tokens.line))
-          }
+          TaskRow(model, x, last = i == items.size - 1, Modifier.widthIn(max = 760.dp).fillMaxWidth().animateItem())
         }
       }
       s.optJSONObject("empty")?.let { e -> item(key = "empty") { EmptyState("check", e.optString("headline"), Modifier.animateItem()) } }
@@ -510,41 +517,36 @@ private fun QuickAdd(model: TasksModel, list: String?) {
       decorationBox = { inner -> Box { if (draft.isEmpty()) Text("New task — try “call mom fri 5pm”", fontSize = 17.sp, color = Tokens.text3, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } },
     )
     AnimatedVisibility(preview != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-      Text(preview ?: "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+      Text(preview ?: "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.accentText, maxLines = 1,
         modifier = Modifier.clip(Pill.shape).background(Tokens.accentSoft).padding(horizontal = 10.dp, vertical = 4.dp))
     }
   }
 }
 
 @Composable
-private fun TaskRow(model: TasksModel, x: JSONObject) {
+private fun TaskRow(model: TasksModel, x: JSONObject, last: Boolean, modifier: Modifier) {
   val show = x.getJSONObject("show")
   val done = x.optBoolean("done")
   val canEdit = show.optBoolean("canEdit")
   val fade by animateFloatAsState(if (show.optBoolean("finishing")) 0.35f else 1f, tween(500, delayMillis = 250), label = "finish")
   val ring = if (show.isNull("ring")) null else Colors.of(show.optString("ring"))
-  Row(
-    Modifier.fillMaxWidth().alpha(fade).clip(RoundedCornerShape(10.dp)).clickable { model.card = x }.padding(horizontal = 6.dp, vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(14.dp),
-  ) {
-    Check(done, ring ?: MaterialTheme.colorScheme.primary, { model.toggle(x) }, Modifier.padding(top = 1.dp), enabled = canEdit)
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(x.optString("title"), fontSize = 17.sp, color = if (done) Tokens.text3 else MaterialTheme.colorScheme.onSurface, textDecoration = if (done) TextDecoration.LineThrough else null)
-      val notes = x.text("notes").orEmpty()
-      if (notes.isNotEmpty()) Text(notes, fontSize = 14.sp, color = Tokens.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  ItemRow(
+    x.optString("title"), modifier.alpha(fade), detail = x.text("notes").orEmpty(), done = done, last = last, onClick = { model.card = x },
+    leading = { Check(done, ring ?: MaterialTheme.colorScheme.primary, { model.toggle(x) }, Modifier.padding(top = 1.dp), enabled = canEdit) },
+    under = {
       val whenText = show.text("when")
       val listName = show.text("listName")
       if (whenText != null || listName != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           if (whenText != null) {
             val late = show.optBoolean("late")
-            Text(whenText, fontSize = 14.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal, color = if (late) MaterialTheme.colorScheme.error else Tokens.text2)
+            Text(whenText, fontSize = 13.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal, color = if (late) MaterialTheme.colorScheme.error else Tokens.text2)
           }
-          if (listName != null) Text(listName, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Colors.of(show.text("listColor")))
+          if (listName != null) Text(listName, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Colors.small(show.text("listColor")))
         }
       }
-    }
-  }
+    },
+  )
 }
 
 /** The task's card (the kit's detail card): when, its list, notes; Edit, Delete, Complete. */
@@ -573,9 +575,7 @@ private fun TaskCard(model: TasksModel, x: JSONObject, s: JSONObject) {
       }
     }
     if (canEdit) {
-      Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Btn("Delete", { model.remove(x) }, kind = BtnKind.Danger)
-        Spacer(Modifier.weight(1f))
+      FormActions(lead = { Btn("Delete", { model.remove(x) }, kind = BtnKind.Danger) }) {
         Btn(if (x.optBoolean("done")) "Not done" else "Complete", { model.card = null; model.toggle(x) }, kind = BtnKind.Primary)
       }
     }
@@ -601,55 +601,14 @@ private fun TaskEditor(model: TasksModel, x: JSONObject, s: JSONObject) {
     },
     onDelete = { model.remove(x) },
     dirty = title != x.optString("title") || notes != x.text("notes").orEmpty() || due != x.text("due") || time != x.text("time") || list != (x.text("list") ?: ""),
+    underLead = { Icon24("list", size = 19.dp, tint = Tokens.text2) },
     under = {
-      Icon24("list", size = 16.dp, tint = Tokens.text2)
       Select(listOf("" to "No list") + lists.map { it.optString("id") to it.optString("name") }, list, plain = true) { list = it }
     },
   ) {
     IconRow("notes", top = true) { WebField(notes, { notes = it }, Modifier.weight(1f), placeholder = "Notes", singleLine = false, minHeight = 46.dp, border = false, textStyle = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)) }
-    IconRow("calendar") { DateField(due, plain = true) { due = it } }
+    IconRow("calendar") { DateField(due, Modifier.weight(1f), plain = true, onClear = { due = null }) { due = it } }
     IconRow("clock", last = true) { TimeField(time, { time = it }, Modifier.width(110.dp), placeholder = "No time", optional = true, plain = true, atStart = true); Spacer(Modifier.weight(1f)) }
-  }
-}
-
-/** A `<select>`: the choice shown in a field (or plain text), a menu to change it. */
-@Composable
-private fun Select(options: List<Pair<String, String>>, current: String, plain: Boolean = false, onPick: (String) -> Unit) {
-  var menu by remember { mutableStateOf(false) }
-  Box {
-    Row(
-      (if (plain) Modifier.clip(RoundedCornerShape(8.dp)).clickable { menu = true }.padding(horizontal = 4.dp, vertical = 6.dp)
-      else Modifier.fillMaxWidth().height(46.dp).clip(Tokens.field).background(Tokens.surface2).border(1.dp, Tokens.line, Tokens.field).clickable { menu = true }.padding(horizontal = 14.dp)),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(options.firstOrNull { it.first == current }?.second ?: "", if (plain) Modifier else Modifier.weight(1f), fontSize = 15.sp, fontWeight = if (plain) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-      Icon24("chevron", Modifier.rotate(90f), size = 14.dp, tint = Tokens.text2)
-    }
-    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-      options.forEach { (v, l) -> DropdownMenuItem(text = { Text(l) }, onClick = { menu = false; onPick(v) }) }
-    }
-  }
-}
-
-/** A date, "YYYY-MM-DD" or none, picked from a calendar. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DateField(value: String?, plain: Boolean = false, onChange: (String?) -> Unit) {
-  var picking by remember { mutableStateOf(false) }
-  Box(
-    (if (plain) Modifier.fillMaxWidth().clickable { picking = true }.padding(vertical = 8.dp)
-    else Modifier.fillMaxWidth().height(46.dp).clip(Tokens.field).background(Tokens.surface2).border(1.dp, Tokens.line, Tokens.field).clickable { picking = true }.padding(horizontal = 14.dp)),
-    contentAlignment = Alignment.CenterStart,
-  ) { Text(value?.let { app.uuob.client.friendlyDate(it) } ?: "No date", fontSize = 15.sp, color = if (value == null) Tokens.text3 else MaterialTheme.colorScheme.onSurface, maxLines = 1) }
-  if (picking) {
-    val millis = value?.let { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-    val state = rememberDatePickerState(initialSelectedDateMillis = millis)
-    DatePickerDialog(
-      onDismissRequest = { picking = false },
-      confirmButton = { TextButton(onClick = { picking = false; state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString()) } }) { Text("OK") } },
-      dismissButton = { TextButton(onClick = { picking = false; onChange(null) }) { Text("No date") } },
-    ) { DatePicker(state) }
   }
 }
 
@@ -668,7 +627,7 @@ private fun ListSheet(model: TasksModel, start: JSONObject) {
       IconRow("people", last = true) {
         Text("${from.optString("name")} shares this list with you. " + if (start.optBoolean("canWrite")) "You can both change it." else "You can view it, but not change it.", fontSize = 15.sp)
       }
-      Btn("Leave list", { model.deleteList(id!!) }, Modifier.padding(top = 18.dp), kind = BtnKind.Danger)
+      FormActions(lead = { Btn("Leave list", { model.deleteList(id!!) }, kind = BtnKind.Danger) }) {}
     }
     return
   }
@@ -681,16 +640,7 @@ private fun ListSheet(model: TasksModel, start: JSONObject) {
       dirty = name != start.optString("name") || color != start.optString("color", "blue"),
     ) {
       IconRow("list", last = id == null) {
-        FlowRow(Modifier.weight(1f).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          COLORS.forEach { c ->
-            val on = c == color
-            Box(
-              Modifier.size(28.dp)
-                .then(if (on) Modifier.border(2.dp, Tokens.text2, CircleShape).padding(4.dp) else Modifier)
-                .clip(CircleShape).background(Colors.of(c)).clickable { color = c },
-            )
-          }
-        }
+        ColorSwatches(color, { color = it }, Modifier.weight(1f).padding(vertical = 6.dp), COLORS)
       }
       if (id != null) {
         val shared = (start.optJSONArray("sharedWith")?.length() ?: 0) > 0

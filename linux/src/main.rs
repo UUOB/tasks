@@ -214,17 +214,16 @@ impl Tasks {
         for sm in screen["smart"].as_array().into_iter().flatten() {
             let on = s(sm, "id") == self.view;
             let count = gtk::Label::new(Some(&sm["count"].to_string()));
-            let r = uuob_kit_gtk::sidebar_row(Some(&mark(s(sm, "color"), 22, icon_of(s(sm, "icon")))), s(sm, "name"), Some(count.upcast_ref()), on);
+            let r = uuob_kit_gtk::sidebar_row(Some(&mark(s(sm, "color"), 20, icon_of(s(sm, "icon")))), s(sm, "name"), Some(count.upcast_ref()), on);
             go(&r, s(sm, "id"));
             w.side_rows.append(&r);
-            let rb = uuob_kit_gtk::rail_button(&mark(s(sm, "color"), 24, icon_of(s(sm, "icon"))), s(sm, "name"), on);
+            let rb = uuob_kit_gtk::rail_button(&mark(s(sm, "color"), 20, icon_of(s(sm, "icon"))), s(sm, "name"), on);
             go(&rb, s(sm, "id"));
             w.rail_rows.append(&rb);
         }
         let lists = screen["lists"].as_array().cloned().unwrap_or_default();
         if !lists.is_empty() {
             let l = uuob_kit_gtk::rows_label("My lists");
-            l.set_margin_top(18);
             l.set_margin_start(10);
             l.set_margin_bottom(4);
             w.side_rows.append(&l);
@@ -237,10 +236,10 @@ impl Tasks {
                 end.append(&uuob_kit_gtk::icon("people", 15, 1.75, uuob_kit_gtk::text2()));
             }
             end.append(&gtk::Label::new(Some(&l["count"].to_string())));
-            let r = uuob_kit_gtk::sidebar_row(Some(&mark(s(&l, "color"), 22, "list")), s(&l, "name"), Some(end.upcast_ref()), on);
+            let r = uuob_kit_gtk::sidebar_row(Some(&mark(s(&l, "color"), 20, "list")), s(&l, "name"), Some(end.upcast_ref()), on);
             go(&r, s(&l, "id"));
             w.side_rows.append(&r);
-            let rb = uuob_kit_gtk::rail_button(&mark(s(&l, "color"), 22, "list"), s(&l, "name"), on);
+            let rb = uuob_kit_gtk::rail_button(&mark(s(&l, "color"), 20, "list"), s(&l, "name"), on);
             go(&rb, s(&l, "id"));
             w.rail_rows.append(&rb);
         }
@@ -253,10 +252,11 @@ impl Tasks {
         // The name, its count in grey after it (the toolbar's title, as Calendar's month and year).
         w.title.set_markup(&format!("<b>{}</b> <span weight=\"normal\" alpha=\"55%\">{}</span>", glib::markup_escape_text(s(current, "name")), screen["count"]));
         for c in uuob_kit_gtk::COLORS {
-            w.title.remove_css_class(&format!("uuob-fg-{c}"));
+            w.title.remove_css_class(&format!("uuob-text-{c}"));
         }
+        // The colour's text shade (readable on the page in every look).
         if color != "gray" {
-            w.title.add_css_class(&format!("uuob-fg-{color}"));
+            w.title.add_css_class(&format!("uuob-text-{color}"));
         }
         // The list's colour tints the page: the +, the ticks, Save.
         uuob_kit_gtk::set_tint(&w.page, Some(color).filter(|c| *c != "gray"));
@@ -273,16 +273,15 @@ impl Tasks {
         while let Some(c) = w.groups.first_child() {
             w.groups.remove(&c);
         }
-        for g in screen["groups"].as_array().into_iter().flatten() {
+        for (n, g) in screen["groups"].as_array().into_iter().flatten().enumerate() {
             if !s(g, "key").is_empty() {
-                w.groups.append(&gtk::Label::builder().label(s(g, "key")).xalign(0.0).css_classes(["day"]).build());
+                let label = uuob_kit_gtk::section_label(s(g, "key"));
+                uuob_kit_gtk::first_section(&label, n == 0);
+                w.groups.append(&label);
             }
             let items = g["items"].as_array().cloned().unwrap_or_default();
             for (i, x) in items.iter().enumerate() {
-                w.groups.append(&self.task_row(x, sender));
-                if i + 1 < items.len() {
-                    w.groups.append(&gtk::Separator::builder().margin_start(44).css_classes(["task-line"]).build());
-                }
+                w.groups.append(&self.task_row(x, sender, i + 1 == items.len()));
             }
         }
         if let Some(e) = screen["empty"].as_object() {
@@ -290,15 +289,50 @@ impl Tasks {
         }
     }
 
-    fn task_row(&self, x: &Value, sender: &ComponentSender<Self>) -> gtk::Widget {
+    fn task_row(&self, x: &Value, sender: &ComponentSender<Self>, last: bool) -> gtk::Widget {
         let show = &x["show"];
         let id = s(x, "id").to_string();
         let done = x["done"] == json!(true);
         let can_edit = show["canEdit"] == json!(true);
-        let card = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["task"]).build();
-        let line = gtk::Box::builder().spacing(12).build();
         let check = gtk::Button::builder().valign(gtk::Align::Start).sensitive(can_edit).tooltip_text("Complete").css_classes(["check"]).build();
         check.add_css_class(&show["ring"].as_str().map(|c| format!("uuob-c-{c}")).unwrap_or_else(|| "accent-fill".into()));
+        let (tx, xc) = (sender.clone(), x.clone());
+        check.connect_clicked(move |_| tx.input(Msg::Toggle(xc.clone())));
+
+        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
+        let title = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["item-title"]).build();
+        if done {
+            title.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(s(x, "title"))));
+            title.add_css_class("dim-label");
+        } else {
+            title.set_label(s(x, "title"));
+        }
+        body.append(&title);
+        let notes = s(x, "notes");
+        if !notes.is_empty() {
+            body.append(&gtk::Label::builder().label(notes.lines().next().unwrap_or_default()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["item-detail"]).build());
+        }
+        let when = show["when"].as_str();
+        let list_name = show["listName"].as_str();
+        if when.is_some() || list_name.is_some() {
+            let meta = gtk::Box::builder().spacing(10).css_classes(["item-detail"]).build();
+            if let Some(wh) = when {
+                let l = gtk::Label::builder().label(wh).build();
+                l.add_css_class(if show["late"] == json!(true) { "late" } else { "dim-label" });
+                meta.append(&l);
+            }
+            if let Some(n) = list_name {
+                meta.append(&gtk::Label::builder().label(n).css_classes(["lst", &format!("uuob-text-{}", s(show, "listColor"))]).build());
+            }
+            body.append(&meta);
+        }
+        // A click opens the task's card.
+        let open_btn = gtk::Button::builder().child(&body).hexpand(true).css_classes(["flat", "body"]).build();
+        let (tx, xc) = (sender.clone(), x.clone());
+        open_btn.connect_clicked(move |_| tx.input(Msg::Card(xc.clone())));
+        // The kit's list row: the tick, then what a click opens.
+        let card = uuob_kit_gtk::list_row(Some(check.upcast_ref()), &open_btn, None, last);
+        card.add_css_class("task");
         let finishing = show["finishing"] == json!(true);
         if self.animate.contains(&id) {
             // Drawn plain, then changed, so the fill and the fade play.
@@ -315,43 +349,6 @@ impl Tasks {
                 card.add_css_class("finishing");
             }
         }
-        let (tx, xc) = (sender.clone(), x.clone());
-        check.connect_clicked(move |_| tx.input(Msg::Toggle(xc.clone())));
-        line.append(&check);
-
-        let body = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).hexpand(true).build();
-        let title = gtk::Label::builder().xalign(0.0).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).css_classes(["t"]).build();
-        if done {
-            title.set_markup(&format!("<s>{}</s>", glib::markup_escape_text(s(x, "title"))));
-            title.add_css_class("dim-label");
-        } else {
-            title.set_label(s(x, "title"));
-        }
-        body.append(&title);
-        let notes = s(x, "notes");
-        if !notes.is_empty() {
-            body.append(&gtk::Label::builder().label(notes.lines().next().unwrap_or_default()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["notes", "dim-label"]).build());
-        }
-        let when = show["when"].as_str();
-        let list_name = show["listName"].as_str();
-        if when.is_some() || list_name.is_some() {
-            let meta = gtk::Box::builder().spacing(10).css_classes(["meta"]).build();
-            if let Some(wh) = when {
-                let l = gtk::Label::builder().label(wh).build();
-                l.add_css_class(if show["late"] == json!(true) { "late" } else { "dim-label" });
-                meta.append(&l);
-            }
-            if let Some(n) = list_name {
-                meta.append(&gtk::Label::builder().label(n).css_classes(["lst", &format!("uuob-fg-{}", s(show, "listColor"))]).build());
-            }
-            body.append(&meta);
-        }
-        // A click opens the task's card.
-        let open_btn = gtk::Button::builder().child(&body).hexpand(true).css_classes(["flat", "body"]).build();
-        let (tx, xc) = (sender.clone(), x.clone());
-        open_btn.connect_clicked(move |_| tx.input(Msg::Card(xc.clone())));
-        line.append(&open_btn);
-        card.append(&line);
         card.upcast()
     }
 
@@ -537,37 +534,23 @@ impl Tasks {
 fn style() {
     let css = gtk::CssProvider::new();
     css.load_from_string(
-        ".side-col { padding: 4px 12px 12px; }
-         .circle { border-radius: 999px; color: white; }
+        ".circle { border-radius: 999px; color: white; }
          .uuob-c-gray { background: alpha(@window_fg_color, 0.55); color: white; }
          .dot { min-width: 10px; min-height: 10px; border-radius: 999px; }
          .card-line { font-size: 15px; margin: 12px 0; }
-         .task-line { background: @uuob_line; min-height: 1px; }
-         .main-col { padding: 8px 28px 60px; }
-         .main-col.narrow { padding: 4px 14px 40px; }
          .quick { padding: 0 8px 0 16px; min-height: 54px; border-radius: 14px; background: @card_bg_color; border: 1px solid @uuob_line; margin: 0 0 16px; transition: border-color 180ms, box-shadow 180ms; }
          .quick:focus-within { border-color: @accent_bg_color; box-shadow: 0 0 0 4px alpha(@accent_bg_color, 0.12); }
          .quick entry { background: none; box-shadow: none; outline: none; font-size: 17px; }
          .preview { font-size: 13px; font-weight: 600; color: @accent_color; background: alpha(@accent_bg_color, 0.18); padding: 3px 10px; border-radius: 999px; margin-right: 6px; }
-         .day { font-weight: 700; margin: 20px 4px 6px; }
-         .task { border-radius: 14px; padding: 6px 8px; transition: opacity 500ms ease 250ms; }
-         .task:hover { background: alpha(@window_fg_color, 0.04); }
+         .task { transition: opacity 500ms ease 250ms; }
          .task.finishing { opacity: 0.35; }
-         .task .body { padding: 2px 4px; }
+         .task button.body { padding: 4px 6px; margin: -4px -6px; min-height: 0; border-radius: 8px; outline-offset: 2px; }
          .task button.body:hover, .task button.body:active { background: none; }
-         .t { font-size: 17px; }
-         .notes { font-size: 14px; }
-         .meta { font-size: 14px; color: @uuob_text2; }
          .late { color: @error_color; font-weight: 500; }
          .lst { font-weight: 500; }
-         .check { min-width: 20px; min-height: 20px; padding: 0; margin-top: 6px; border-radius: 999px; border: 2px solid alpha(@window_fg_color, 0.35); transition: background 220ms, border-color 220ms; }
-         .check:not(.done) { background: none; }
-         .check.done { border-color: transparent; }
-         .check.done.accent-fill { background: @accent_bg_color; }
          .notes-field { min-height: 60px; background: none; }
          dropdown.flat > button { background: none; box-shadow: none; padding: 4px 6px; }
-         .swatch { min-width: 30px; min-height: 30px; padding: 0; border-radius: 999px; }
-         .swatch.on { box-shadow: 0 0 0 3px @dialog_bg_color, 0 0 0 5px @window_fg_color; }",
+",
     );
     gtk::style_context_add_provider_for_display(&gdk::Display::default().expect("display"), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
@@ -627,30 +610,14 @@ fn list_sheet(sheet: Value, root: &adw::ApplicationWindow, sender: &ComponentSen
     es.title.connect_changed(move |e| sv.set_sensitive(!e.text().trim().is_empty()));
     uuob_kit_gtk::set_tint(&es.dialog, Some(&color.borrow()));
     let rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["icon-rows"]).build();
-    let swatches = gtk::Box::builder().spacing(10).margin_top(8).margin_bottom(8).build();
-    let buttons: Rc<Vec<(&str, gtk::Button)>> = Rc::new(
-        uuob_kit_gtk::COLORS
-            .iter()
-            .map(|c| {
-                let b = gtk::Button::builder().tooltip_text(*c).css_classes(["swatch", &format!("uuob-c-{c}")]).build();
-                if *color.borrow() == *c {
-                    b.add_css_class("on");
-                }
-                swatches.append(&b);
-                (*c, b)
-            })
-            .collect(),
-    );
-    for (c, b) in buttons.iter() {
-        let (color, all, c, d) = (color.clone(), buttons.clone(), *c, es.dialog.clone());
-        b.connect_clicked(move |_| {
+    let swatches = {
+        let selected = color.borrow().clone();
+        let (color, d) = (color.clone(), es.dialog.clone());
+        uuob_kit_gtk::color_swatches(&selected, move |c| {
             *color.borrow_mut() = c.to_string();
             uuob_kit_gtk::set_tint(&d, Some(c));
-            for (k, b) in all.iter() {
-                if *k == c { b.add_css_class("on") } else { b.remove_css_class("on") }
-            }
-        });
-    }
+        })
+    };
     let colour_row = uuob_kit_gtk::icon_row(Some("list"), &swatches);
     rows.append(&colour_row);
     if let Some(id) = &id {
@@ -691,25 +658,18 @@ impl relm4::Component for Tasks {
 
         // The sidebar (the kit's): the views and lists, New list, Settings.
         let side_rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
-        let new_list = uuob_kit_gtk::sidebar_row(Some(uuob_kit_gtk::icon("plus", 18, 2.0, "text2").upcast_ref()), "New list", None, false);
-        new_list.set_margin_top(6);
+        let new_list = uuob_kit_gtk::sidebar_add_row("New list", None);
         let tx = sender.clone();
         new_list.connect_clicked(move |_| tx.input(Msg::NewList));
         // Settings goes on the toggle's line at the sidebar's foot (the kit's footer).
-        let settings = uuob_kit_gtk::sidebar_row(Some(uuob_kit_gtk::icon("settings", 19, 1.75, "text2").upcast_ref()), "Settings", None, false);
+        let settings = uuob_kit_gtk::sidebar_row(Some(uuob_kit_gtk::icon("settings", 20, 1.75, "text2").upcast_ref()), "Settings", None, false);
         let tx = sender.clone();
         settings.connect_clicked(move |_| tx.input(Msg::Settings));
-        let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).vexpand(true).css_classes(["side-col"]).build();
+        let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).vexpand(true).build();
         side.append(&side_rows);
         side.append(&new_list);
-        let side_view = adw::ToolbarView::new();
-        // The window's buttons once, on the content's side.
-        let sh = adw::HeaderBar::builder().show_title(false).show_end_title_buttons(false).build();
-        sh.pack_start(&uuob_kit_gtk::update_button(FEED, info.version.clone()));
-        side_view.add_top_bar(&sh);
-        side_view.set_content(Some(&gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build()));
         // Folded: the views' and lists' circles, New list, Settings.
-        let rail = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).margin_top(12).vexpand(true).build();
+        let rail = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).vexpand(true).build();
         let rail_rows = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         rail.append(&rail_rows);
         let rail_add = uuob_kit_gtk::rail_icon("plus", "New list", false);
@@ -755,35 +715,25 @@ impl relm4::Component for Tasks {
             }
         });
         let groups = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).css_classes(["main-col"]).build();
+        // No spacing under the toolbar: it keeps the kit's 18 to the first content.
+        let main = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        note.set_margin_bottom(6);
+        quick_row.set_margin_bottom(6);
         main.append(&bar);
         main.append(&note);
         main.append(&quick_row);
         main.append(&groups);
-        let clamp = adw::Clamp::builder().maximum_size(760).child(&main).build();
+        let clamp = uuob_kit_gtk::page_column(760, &main);
         let main_scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&clamp).build();
         let main_view = adw::ToolbarView::new();
         main_view.add_top_bar(&adw::HeaderBar::builder().show_title(false).show_start_title_buttons(false).build());
         main_view.set_content(Some(&main_scroll));
 
-        let scaffold = uuob_kit_gtk::SidebarScaffold::new("tasks", &side_view, &rail, &main_view);
+        // The window's buttons once, on the content's side; the sidebar's header has Update.
+        let scaffold = uuob_kit_gtk::SidebarScaffold::new("tasks", &side, &rail, &main_view);
+        scaffold.set_header(&uuob_kit_gtk::update_button(FEED, info.version.clone()));
         scaffold.set_footer(&settings);
         scaffold.set_rail_footer(&rail_settings);
-        // Narrow windows: a smaller title and margins.
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 720sp").expect("condition"));
-        {
-            let (t, m) = (title.clone(), main.clone());
-            narrow.connect_apply(move |_| {
-                t.add_css_class("compact");
-                m.add_css_class("narrow");
-            });
-            let (t, m) = (title.clone(), main.clone());
-            narrow.connect_unapply(move |_| {
-                t.remove_css_class("compact");
-                m.remove_css_class("narrow");
-            });
-        }
-        root.add_breakpoint(narrow);
 
         let gate = Gate::new(info.clone(), client.clone(), {
             let tx = sender.clone();
@@ -1058,8 +1008,8 @@ impl relm4::Component for Tasks {
             }
             Msg::Settings => {
                 let tx = sender.clone();
-                let row = uuob_kit_gtk::choice_row("At a task's time", &["On", "Off"], if self.alerts { 0 } else { 1 }, move |i| tx.input(Msg::SetAlerts(i == 0)));
-                let group = uuob_kit_gtk::group("Alerts", "", vec![row]);
+                let row = uuob_kit_gtk::icon_setting_row(Some("bell"), "At a task's time", &uuob_kit_gtk::switch(self.alerts, move |on| tx.input(Msg::SetAlerts(on))));
+                let group = uuob_kit_gtk::group("Alerts", "", vec![row.upcast()]);
                 let tx = sender.clone();
                 let dialog = uuob_kit_gtk::settings_dialog(&self.info, &self.client, false, vec![group], move || tx.input(Msg::Redraw));
                 dialog.present(Some(root));

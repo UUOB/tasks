@@ -290,9 +290,7 @@ struct TasksView: View {
             SettingsSheet(app: tasksApp, settings: model.settings) {
                 RowsLabel("Tasks")
                 IconRow("bell", last: true) {
-                    Text("Alerts at a task's time")
-                    Spacer(minLength: 8)
-                    Segmented([("on", "On"), ("off", "Off")], selected: model.alerts ? "on" : "off") { model.setAlerts($0 == "on") }
+                    Toggle("Alerts at a task’s time", isOn: Binding(get: { model.alerts }, set: { model.setAlerts($0) }))
                 }
             }
         }
@@ -321,24 +319,24 @@ struct Sidebar: View {
     @Environment(\.uuobClosePeek) private var closePeek
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            // Room for the window's buttons, and the update button when there is one.
-            HStack { Spacer(); UpdateButton(updater: updater) }.frame(minHeight: 28).padding(.bottom, 8)
+        VStack(alignment: .leading, spacing: 0) {
+            // The update button when there is one (the kit leaves room for the window's buttons).
+            UpdateButton(updater: updater).frame(maxWidth: .infinity, alignment: .trailing)
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(s.smart.array) { sm in
                         SidebarRow(title: sm.name.string, selected: model.view == sm.id) {
-                            mark(listTint(sm.color.string), sm.icon.string, 22)
+                            mark(listTint(sm.color.string), sm.icon.string, 20)
                         } trailing: {
                             Text("\(sm.count.int)")
                         } action: { model.go(sm.id); closePeek() }
                     }
                     if !s.lists.array.isEmpty {
-                        RowsLabel("My lists").padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 4)
+                        RowsLabel("My lists").padding(.horizontal, 10).padding(.bottom, 4)
                     }
                     ForEach(s.lists.array) { l in
                         SidebarRow(title: l.name.string, selected: model.view == l.id) {
-                            mark(Palette.color(l.color.string), "list", 22)
+                            mark(Palette.color(l.color.string), "list", 20)
                         } trailing: {
                             HStack(spacing: 6) {
                                 if l.shared.bool { Ico("people", size: 14).uuobHint(l.note.string) }
@@ -346,13 +344,13 @@ struct Sidebar: View {
                             }
                         } action: { model.go(l.id); closePeek() }
                     }
-                    SidebarRow(title: "New list") { Ico("plus", size: 18, stroke: 2).foregroundStyle(Look.text2) } action: { closePeek(); model.newList() }
+                    SidebarAddRow("New list") { model.newList() }
                         .padding(.top, 6)
                 }
             }
             .scrollIndicators(.never)
         }
-        .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 4)
+        .padding(.bottom, 4)
     }
 }
 
@@ -363,22 +361,20 @@ struct TasksRail: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Color.clear.frame(height: 30) // the window's buttons
             ForEach(s.smart.array) { sm in
-                RailButton(help: sm.name.string, selected: model.view == sm.id) { mark(listTint(sm.color.string), sm.icon.string, 24) } action: { model.go(sm.id) }
+                RailButton(help: sm.name.string, selected: model.view == sm.id) { mark(listTint(sm.color.string), sm.icon.string, 20) } action: { model.go(sm.id) }
             }
             if !s.lists.array.isEmpty { Rectangle().fill(Look.line).frame(width: 28, height: 1).padding(.vertical, 4) }
             ForEach(s.lists.array) { l in
-                RailButton(help: l.name.string, selected: model.view == l.id) { mark(Palette.color(l.color.string), "list", 22) } action: { model.go(l.id) }
+                RailButton(help: l.name.string, selected: model.view == l.id) { mark(Palette.color(l.color.string), "list", 20) } action: { model.go(l.id) }
             }
             RailButton("plus", help: "New list (⇧⌘N)") { model.newList() }
             Spacer()
         }
-        .padding(.top, 4)
     }
 }
 
-/// A button that shrinks a little while pressed (the swatches).
+/// A button that shrinks a little while pressed (the tick).
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
@@ -390,7 +386,6 @@ struct MainList: View {
     let s: J
     @State private var draft = ""
     @FocusState private var typing: Bool
-    @Environment(\.uuobCompact) private var compact
     @Environment(\.uuobTint) private var tint
 
     var body: some View {
@@ -399,12 +394,12 @@ struct MainList: View {
         let color = current.color.string
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Toolbar(title: titleText(current.name.string, "\(s.count.int)").foregroundStyle(color == "gray" ? Look.text : Palette.color(color)), compact: compact) {
+                Toolbar(title: titleText(current.name.string, "\(s.count.int)").foregroundStyle(color == "gray" ? Look.text : Palette.text(color))) {
                     if !list.isNull {
                         let from = !list.from.isNull
                         HStack(spacing: 4) {
-                            IconButton(from ? "people" : "edit", size: 19, help: from ? "About this list" : "Edit list") { model.listSheet = list }
-                            if !from { IconButton("share", size: 19, help: "Share list") { model.share(list.id) } }
+                            IconButton(from ? "people" : "edit", size: 19, help: from ? "About this list" : "Edit list", edge: from ? .trailing : nil) { model.listSheet = list }
+                            if !from { IconButton("share", size: 19, help: "Share list", edge: .trailing) { model.share(list.id) } }
                         }
                     }
                 }
@@ -413,7 +408,7 @@ struct MainList: View {
                 }
                 if current.canAdd.bool { quickAdd(list) }
                 ForEach(s.groups.array, id: \.groupKey) { g in
-                    if !g.key.string.isEmpty { Text(g.key.string).font(.system(size: 15, weight: .bold)).padding(.top, 22).padding(.horizontal, 4).padding(.bottom, 6) }
+                    if !g.key.string.isEmpty { SectionLabel(g.key.string).padding(.top, 28).padding(.bottom, 8) }
                     let items = g.items.array
                     ForEach(Array(items.enumerated()), id: \.element.rowKey) { i, x in
                         TaskRow(model: model, x: x, last: i == items.count - 1)
@@ -423,9 +418,7 @@ struct MainList: View {
                     EmptyState(icon: "check", headline: e.headline.string)
                 }
             }
-            .frame(maxWidth: 760)
-            .padding(.horizontal, compact ? 14 : 28).padding(.top, compact ? 40 : 48).padding(.bottom, 80)
-            .frame(maxWidth: .infinity)
+            .pageFrame(maxWidth: 760)
             .animation(.spring(duration: 0.26), value: s.groups)
         }
         .scrollIndicators(.never)
@@ -451,10 +444,10 @@ struct MainList: View {
                     .padding(.horizontal, 10).padding(.vertical, 4).background(accent.opacity(0.16), in: Capsule())
             }
         }
-        .padding(.horizontal, 16).frame(height: 54)
+        .padding(.horizontal, 18).frame(height: 54)
         .background(Look.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(typing ? accent : Look.line))
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(typing ? accent.opacity(0.16) : .clear, lineWidth: 4).padding(-3))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Look.line))
+        .focusRing(RoundedRectangle(cornerRadius: 14, style: .continuous), on: typing, color: accent)
         .animation(.easeOut(duration: 0.18), value: typing)
         .padding(.bottom, 16)
     }
@@ -470,41 +463,28 @@ struct TaskRow: View {
     @Bindable var model: TasksModel
     let x: J
     var last = false
-    @State private var hover = false
 
     var body: some View {
         let show = x.show
         let done = x.done.bool
-        HStack(alignment: .top, spacing: 14) {
+        ItemRow(title: x.title.string, done: done, last: last, action: { model.card = x }) {
             Button { withAnimation(.easeOut(duration: 0.22)) { model.toggle(x) } } label: {
                 Check(on: done, ring: show.ring.str.map(Palette.color))
             }
             .buttonStyle(PressStyle()).disabled(!show.canEdit.bool).opacity(show.canEdit.bool ? 1 : 0.45).padding(.top, 1)
-            Button { model.card = x } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(x.title.string).font(.system(size: 17)).strikethrough(done, color: Look.text3).foregroundStyle(done ? Look.text3 : Look.text)
-                    if !x.notes.string.isEmpty {
-                        Text(x.notes.string).font(.system(size: 14)).foregroundStyle(Look.text2).lineLimit(1)
-                    }
-                    if show.when.str != nil || show.listName.str != nil {
-                        HStack(spacing: 10) {
-                            if let w = show.when.str {
-                                Text(w).foregroundStyle(show.late.bool ? Look.danger : Look.text2).fontWeight(show.late.bool ? .medium : .regular)
-                            }
-                            if let n = show.listName.str { Text(n).fontWeight(.medium).foregroundStyle(Palette.color(show.listColor.string)) }
-                        }
-                        .font(.system(size: 14))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+        } detail: {
+            if !x.notes.string.isEmpty {
+                Text(x.notes.string).lineLimit(1)
             }
-            .buttonStyle(.plain)
+            if show.when.str != nil || show.listName.str != nil {
+                HStack(spacing: 10) {
+                    if let w = show.when.str {
+                        Text(w).foregroundStyle(show.late.bool ? Look.danger : Look.text2).fontWeight(show.late.bool ? .medium : .regular)
+                    }
+                    if let n = show.listName.str { Text(n).fontWeight(.medium).foregroundStyle(Palette.badge(show.listColor.string)) }
+                }
+            }
         }
-        .padding(.horizontal, 8).padding(.vertical, 11)
-        .background(hover ? Look.hover : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(alignment: .bottom) { if !last { Rectangle().fill(Look.line).frame(height: 1).padding(.leading, 44) } }
-        .onHover { hover = $0 }
         .opacity(show.finishing.bool ? 0.35 : 1)
         .animation(.easeOut(duration: 0.5).delay(0.25), value: show.finishing.bool)
     }
@@ -545,9 +525,9 @@ struct TaskCard: View {
         } footer: {
             if show.canEdit.bool {
                 HStack {
-                    Button("Delete", role: .destructive) { model.remove(x) }.buttonStyle(UuobButton(.danger, small: true)).keyboardShortcut(.delete, modifiers: .command)
+                    Button("Delete", role: .destructive) { model.remove(x) }.buttonStyle(UuobButton(.danger)).keyboardShortcut(.delete, modifiers: .command)
                     Spacer()
-                    Button(x.done.bool ? "Not done" : "Complete") { model.card = nil; model.toggle(x) }.buttonStyle(UuobButton(.primary, small: true))
+                    Button(x.done.bool ? "Not done" : "Complete") { model.card = nil; model.toggle(x) }.buttonStyle(UuobButton(.primary))
                 }
                 .padding(.top, 18)
             }
@@ -660,7 +640,7 @@ struct ListSheet: View {
                     }
                     .padding(.top, 6)
                 } footer: {
-                    Button("Leave list", role: .destructive) { if let id { model.deleteList(id) } }.buttonStyle(UuobButton(.danger, small: true)).padding(.top, 18)
+                    Button("Leave list", role: .destructive) { if let id { model.deleteList(id) } }.buttonStyle(UuobButton(.danger)).padding(.top, 18)
                 }
             } else {
                 EditSheet(placeholder: "List name", title: $name, isNew: id == nil, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -670,17 +650,7 @@ struct ListSheet: View {
                           onDelete: id.map { i in { model.deleteList(i) } }) {
                     VStack(spacing: 0) {
                         IconRow("list", last: id == nil) {
-                            HStack(spacing: 10) {
-                                ForEach(Palette.names, id: \.self) { c in
-                                    Button { color = c } label: {
-                                        Circle().fill(Palette.color(c)).frame(width: 26, height: 26)
-                                            .overlay(Circle().strokeBorder(Look.elevated, lineWidth: c == color ? 3 : 0))
-                                            .overlay(Circle().strokeBorder(Look.text2, lineWidth: c == color ? 2 : 0).padding(-4))
-                                    }
-                                    .buttonStyle(PressStyle()).uuobHint(c)
-                                }
-                            }
-                            .padding(.vertical, 8)
+                            ColorSwatches(selection: $color).padding(.vertical, 8)
                         }
                         if let id {
                             IconRow("share", last: true) {
@@ -697,16 +667,5 @@ struct ListSheet: View {
             name = start.name.string
             color = start.color.str ?? "blue"
         }
-    }
-}
-
-/// Settings on the toggle's line at the sidebar's foot; closes the sidebar
-/// shown over a narrow window first.
-struct SettingsFoot: View {
-    let open: () -> Void
-    @Environment(\.uuobClosePeek) private var closePeek
-    var body: some View {
-        SidebarRow(title: "Settings") { Ico("settings", size: 19).foregroundStyle(Look.text2) } action: { closePeek(); open() }
-            .uuobHint("Settings (⌘,)")
     }
 }
