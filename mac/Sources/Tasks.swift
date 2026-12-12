@@ -26,7 +26,7 @@ struct TasksApp: App {
     var body: some Scene {
         WindowGroup("Tasks") {
             Gate(uuob: model.uuob, updater: updater) { TasksView(model: model, updater: updater) }
-                // Small windows work too: the lists fold to a rail.
+                // Small windows work too: the lists close and open over the tasks.
                 .frame(minWidth: 380, minHeight: 420)
                 .background(Look.bg)
         }
@@ -270,17 +270,13 @@ struct TasksView: View {
         let s = model.screen
         let color = s.current.color.string
         let tint: Color? = color == "gray" || color == "blue" || color.isEmpty ? nil : Palette.color(color)
-        // The views and lists on the left (a rail of their circles when folded or narrow), the list on the right.
+        // The views and lists on the left (open or closed), the list on the right.
         SidebarScaffold {
-            Sidebar(model: model, updater: updater, s: s)
-        } rail: {
-            TasksRail(model: model, s: s)
+            Sidebar(model: model, s: s)
         } content: {
-            MainList(model: model, s: s).uuobTint(tint)
+            MainList(model: model, updater: updater, s: s).uuobTint(tint)
         } footer: {
             SettingsFoot { model.settingsOpen = true }
-        } railFooter: {
-            RailButton("settings", help: "Settings (⌘,)") { model.settingsOpen = true }
         }
         // ⌘K, ⌘?, and C / ? where no field is typing (docs/design.md).
         .uuobKeys(TasksApp.commands(model))
@@ -314,29 +310,26 @@ private func mark(_ color: Color, _ icon: String, _ size: CGFloat) -> some View 
 /// The sidebar (the kit's): the views, the lists, New list, Settings.
 struct Sidebar: View {
     @Bindable var model: TasksModel
-    @Bindable var updater: Updater
     let s: J
     @Environment(\.uuobClosePeek) private var closePeek
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The update button when there is one (the kit leaves room for the window's buttons).
-            UpdateButton(updater: updater).frame(maxWidth: .infinity, alignment: .trailing)
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(s.smart.array) { sm in
                         SidebarRow(title: sm.name.string, selected: model.view == sm.id) {
-                            mark(listTint(sm.color.string), sm.icon.string, 20)
+                            mark(listTint(sm.color.string), sm.icon.string, SidebarMetrics.icon)
                         } trailing: {
                             Text("\(sm.count.int)")
                         } action: { model.go(sm.id); closePeek() }
                     }
                     if !s.lists.array.isEmpty {
-                        RowsLabel("My lists").padding(.horizontal, 10).padding(.bottom, 4)
+                        SidebarLabel("My lists")
                     }
                     ForEach(s.lists.array) { l in
                         SidebarRow(title: l.name.string, selected: model.view == l.id) {
-                            mark(Palette.color(l.color.string), "list", 20)
+                            mark(Palette.color(l.color.string), "list", SidebarMetrics.icon)
                         } trailing: {
                             HStack(spacing: 6) {
                                 if l.shared.bool { Ico("people", size: 14).uuobHint(l.note.string) }
@@ -345,7 +338,6 @@ struct Sidebar: View {
                         } action: { model.go(l.id); closePeek() }
                     }
                     SidebarAddRow("New list") { model.newList() }
-                        .padding(.top, 6)
                 }
             }
             .scrollIndicators(.never)
@@ -354,35 +346,9 @@ struct Sidebar: View {
     }
 }
 
-/// Folded or narrow: the views' and lists' circles, New list, Settings.
-struct TasksRail: View {
-    @Bindable var model: TasksModel
-    let s: J
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ForEach(s.smart.array) { sm in
-                RailButton(help: sm.name.string, selected: model.view == sm.id) { mark(listTint(sm.color.string), sm.icon.string, 20) } action: { model.go(sm.id) }
-            }
-            if !s.lists.array.isEmpty { Rectangle().fill(Look.line).frame(width: 28, height: 1).padding(.vertical, 4) }
-            ForEach(s.lists.array) { l in
-                RailButton(help: l.name.string, selected: model.view == l.id) { mark(Palette.color(l.color.string), "list", 20) } action: { model.go(l.id) }
-            }
-            RailButton("plus", help: "New list (⇧⌘N)") { model.newList() }
-            Spacer()
-        }
-    }
-}
-
-/// A button that shrinks a little while pressed (the tick).
-struct PressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
 struct MainList: View {
     @Bindable var model: TasksModel
+    @Bindable var updater: Updater
     let s: J
     @State private var draft = ""
     @FocusState private var typing: Bool
@@ -395,20 +361,22 @@ struct MainList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Toolbar(title: titleText(current.name.string, "\(s.count.int)").foregroundStyle(color == "gray" ? Look.text : Palette.text(color))) {
-                    if !list.isNull {
-                        let from = !list.from.isNull
-                        HStack(spacing: 4) {
-                            IconButton(from ? "people" : "edit", size: 19, help: from ? "About this list" : "Edit list", edge: from ? .trailing : nil) { model.listSheet = list }
-                            if !from { IconButton("share", size: 19, help: "Share list", edge: .trailing) { model.share(list.id) } }
+                    // On the window buttons' line: the update button when there is one, the list's own actions.
+                    HStack(spacing: 4) {
+                        UpdateButton(updater: updater)
+                        if !list.isNull {
+                            let from = !list.from.isNull
+                            IconButton(from ? "people" : "edit", help: from ? "About this list" : "Edit list") { model.listSheet = list }
+                            if !from { IconButton("share", help: "Share list") { model.share(list.id) } }
                         }
                     }
                 }
                 if !list.note.string.isEmpty {
-                    HStack(spacing: 6) { Ico("people", size: 14); Text(list.note.string) }.font(.system(size: 13)).foregroundStyle(Look.text2).padding(.top, -10).padding(.bottom, 14)
+                    HStack(spacing: 6) { Ico("people", size: 14); Text(list.note.string) }.font(.system(size: 12)).foregroundStyle(Look.text2).padding(.top, -10).padding(.bottom, 14)
                 }
                 if current.canAdd.bool { quickAdd(list) }
                 ForEach(s.groups.array, id: \.groupKey) { g in
-                    if !g.key.string.isEmpty { SectionLabel(g.key.string).padding(.top, 28).padding(.bottom, 8) }
+                    if !g.key.string.isEmpty { SectionLabel(g.key.string).padding(.top, 24).padding(.bottom, 8) }
                     let items = g.items.array
                     ForEach(Array(items.enumerated()), id: \.element.rowKey) { i, x in
                         TaskRow(model: model, x: x, last: i == items.count - 1)
@@ -431,25 +399,25 @@ struct MainList: View {
     private func quickAdd(_ list: J) -> some View {
         let accent = tint ?? Look.accent
         return HStack(spacing: 12) {
-            Ico("plus", size: 20, stroke: 2.2).foregroundStyle(accent)
+            Ico("plus", size: 18, stroke: 2.2).foregroundStyle(accent)
             TextField("New task — try “call mom fri 5pm”", text: $draft)
-                .textFieldStyle(.plain).font(.system(size: 17)).focused($typing)
+                .textFieldStyle(.plain).font(.system(size: 14)).focused($typing)
                 .onSubmit {
                     guard !draft.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                     model.add(draft, list: list.id)
                     draft = ""
                 }
             if !draft.trimmingCharacters(in: .whitespaces).isEmpty, let p = quickPreview(text: draft, hour12: model.settings.hour12) {
-                Text(p).font(.system(size: 13, weight: .semibold)).foregroundStyle(accent)
-                    .padding(.horizontal, 10).padding(.vertical, 4).background(accent.opacity(0.16), in: Capsule())
+                Text(p).font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
+                    .padding(.horizontal, 8).padding(.vertical, 2).background(accent.opacity(0.16), in: Capsule())
             }
         }
-        .padding(.horizontal, 18).frame(height: 54)
-        .background(Look.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Look.line))
-        .focusRing(RoundedRectangle(cornerRadius: 14, style: .continuous), on: typing, color: accent)
+        .padding(.horizontal, 12).frame(height: 40)
+        .background(Look.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Look.line))
+        .focusRing(RoundedRectangle(cornerRadius: 10, style: .continuous), on: typing, color: accent)
         .animation(.easeOut(duration: 0.18), value: typing)
-        .padding(.bottom, 16)
+        .padding(.bottom, 12)
     }
 }
 
@@ -471,7 +439,8 @@ struct TaskRow: View {
             Button { withAnimation(.easeOut(duration: 0.22)) { model.toggle(x) } } label: {
                 Check(on: done, ring: show.ring.str.map(Palette.color))
             }
-            .buttonStyle(PressStyle()).disabled(!show.canEdit.bool).opacity(show.canEdit.bool ? 1 : 0.45).padding(.top, 1)
+            .accessibilityLabel(done ? "Mark as not done" : "Mark as done")
+            .disabled(!show.canEdit.bool).opacity(show.canEdit.bool ? 1 : 0.45)
         } detail: {
             if !x.notes.string.isEmpty {
                 Text(x.notes.string).lineLimit(1)
@@ -480,9 +449,11 @@ struct TaskRow: View {
                 HStack(spacing: 10) {
                     if let w = show.when.str {
                         Text(w).foregroundStyle(show.late.bool ? Look.danger : Look.text2).fontWeight(show.late.bool ? .medium : .regular)
+                            .fixedSize()
                     }
                     if let n = show.listName.str { Text(n).fontWeight(.medium).foregroundStyle(Palette.badge(show.listColor.string)) }
                 }
+                .lineLimit(1)
             }
         }
         .opacity(show.finishing.bool ? 0.35 : 1)
@@ -529,7 +500,7 @@ struct TaskCard: View {
                     Spacer()
                     Button(x.done.bool ? "Not done" : "Complete") { model.card = nil; model.toggle(x) }.buttonStyle(UuobButton(.primary))
                 }
-                .padding(.top, 18)
+                .padding(.top, 16)
             }
         }
     }
@@ -557,7 +528,7 @@ struct TaskEditor: View {
                     ForEach(writable) { l in Button(l.name.string) { list = l.id } }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(writable.first { $0.id == list }?.name.string ?? "No list").font(.system(size: 14, weight: .semibold))
+                        Text(writable.first { $0.id == list }?.name.string ?? "No list").font(.system(size: 13, weight: .semibold))
                         Ico("chevron", size: 12).rotationEffect(.degrees(90)).foregroundStyle(Look.text2)
                     }
                     .contentShape(Rectangle())
@@ -640,7 +611,7 @@ struct ListSheet: View {
                     }
                     .padding(.top, 6)
                 } footer: {
-                    Button("Leave list", role: .destructive) { if let id { model.deleteList(id) } }.buttonStyle(UuobButton(.danger)).padding(.top, 18)
+                    Button("Leave list", role: .destructive) { if let id { model.deleteList(id) } }.buttonStyle(UuobButton(.danger)).padding(.top, 16)
                 }
             } else {
                 EditSheet(placeholder: "List name", title: $name, isNew: id == nil, canSave: !name.trimmingCharacters(in: .whitespaces).isEmpty,

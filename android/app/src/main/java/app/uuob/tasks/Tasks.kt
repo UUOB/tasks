@@ -12,9 +12,7 @@ import app.uuob.kit.DetailSheet
 import app.uuob.kit.EditSheet
 import app.uuob.kit.EmptyState
 import app.uuob.kit.IconRow
-import app.uuob.kit.RailButton
-import app.uuob.kit.RailIcon
-import app.uuob.kit.RowsLabel
+import app.uuob.kit.SidebarLabel
 import app.uuob.kit.Shortcuts
 import app.uuob.kit.ShortcutsHost
 import app.uuob.kit.SidebarRow
@@ -358,7 +356,7 @@ fun TasksScreen(model: TasksModel) {
   val shown = s.optJSONObject("current")?.optString("color")
   val accent = if (shown.isNullOrEmpty() || shown == "gray") MaterialTheme.colorScheme.primary else Colors.of(shown)
   ShortcutsHost(tasksShortcuts(model)) {
-    SidebarScaffold(model.drawerOpen, { model.drawerOpen = it }, sidebar = { Sidebar(model, s, Modifier.weight(1f)) }, rail = { TasksRail(model, s) }, footer = {
+    SidebarScaffold(model.drawerOpen, { model.drawerOpen = it }, sidebar = { Sidebar(model, s, Modifier.weight(1f)) }, footer = {
       SettingsFoot { model.settingsOpen = true }
     }) {
       Accent(accent) { MainList(model, s) }
@@ -404,40 +402,23 @@ private fun Circle(color: Color, size: Int, icon: String, iconSize: Int, stroke:
 /** The sidebar (the kit's): the views, the lists, New list, Settings. */
 @Composable
 private fun Sidebar(model: TasksModel, s: JSONObject, modifier: Modifier) {
-  Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+  Column(modifier.verticalScroll(rememberScrollState())) {
     objects(s.getJSONArray("smart").toString()).forEach { sm ->
-      SidebarRow(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }, leading = { Circle(tint(sm.optString("color")), 20, sm.optString("icon"), 11) }) {
-        Text("${sm.optInt("count")}", fontSize = 13.sp)
+      SidebarRow(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }, leading = { Circle(tint(sm.optString("color")), 24, sm.optString("icon"), 13) }) {
+        Text("${sm.optInt("count")}", fontSize = 14.sp)
       }
     }
     val lists = objects(s.getJSONArray("lists").toString())
-    if (lists.isNotEmpty()) RowsLabel("My lists", Modifier.padding(start = 10.dp, bottom = 4.dp))
+    if (lists.isNotEmpty()) SidebarLabel("My lists", Modifier.padding(start = 12.dp, top = 24.dp, bottom = 8.dp))
     lists.forEach { l ->
-      SidebarRow(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }, leading = { Circle(Colors.of(l.optString("color")), 20, "list", 11, 2.4f) }) {
+      SidebarRow(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }, leading = { Circle(Colors.of(l.optString("color")), 24, "list", 13, 2.4f) }) {
         if (l.optBoolean("shared")) Icon24("people", size = 15.dp, tint = Tokens.text3)
-        Text("${l.optInt("count")}", fontSize = 13.sp)
+        Text("${l.optInt("count")}", fontSize = 14.sp)
       }
     }
     Spacer(Modifier.height(4.dp))
     SidebarAdd("New list", { model.drawerOpen = false; model.newList() })
   }
-}
-
-/** Folded on a tablet: the views' and lists' circles, New list, Settings. */
-@Composable
-private fun ColumnScope.TasksRail(model: TasksModel, s: JSONObject) {
-  Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-    objects(s.getJSONArray("smart").toString()).forEach { sm ->
-      RailButton(sm.optString("name"), model.view == sm.optString("id"), { model.go(sm.optString("id")) }) { Circle(tint(sm.optString("color")), 20, sm.optString("icon"), 11) }
-    }
-    val lists = objects(s.getJSONArray("lists").toString())
-    if (lists.isNotEmpty()) Box(Modifier.padding(vertical = 6.dp).width(28.dp).height(1.dp).background(Tokens.line))
-    lists.forEach { l ->
-      RailButton(l.optString("name"), model.view == l.optString("id"), { model.go(l.optString("id")) }) { Circle(Colors.of(l.optString("color")), 20, "list", 11, 2.4f) }
-    }
-    RailIcon("plus", "New list") { model.newList() }
-  }
-  RailIcon("settings", "Settings") { model.settingsOpen = true }
 }
 
 @Composable
@@ -460,17 +441,18 @@ private fun MainList(model: TasksModel, s: JSONObject) {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = if (color == "gray") MaterialTheme.colorScheme.onSurface else Colors.text(color))) { append(current.optString("name")) }
             withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Tokens.text3)) { append(" ${s.optInt("count")}") }
           }
-          Toolbar(title, compact = narrow, menu = if (phone) ({ model.drawerOpen = true }) else null) {
+          // The list's own actions (edit, share) at the title row's right (P30); the sidebar's button at its left comes from the kit.
+          Toolbar(title, compact = narrow) {
             if (list != null) {
               val from = list.optJSONObject("from") != null
-              IconBtn(if (from) "people" else "edit", { model.listSheet = JSONObject(list.toString()) }, size = 19.dp, description = if (from) "About this list" else "Edit list", edge = if (from) Edge.End else Edge.None)
-              if (!from) IconBtn("share", { model.share(list.optString("id")) }, size = 19.dp, description = "Share list", edge = Edge.End)
+              IconBtn(if (from) "people" else "edit", { model.listSheet = JSONObject(list.toString()) }, description = if (from) "About this list" else "Edit list", edge = if (from) Edge.End else Edge.None)
+              if (!from) IconBtn("share", { model.share(list.optString("id")) }, description = "Share list", edge = Edge.End)
             }
           }
           val note = list?.optString("note").orEmpty()
           if (note.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 14.dp).offset(y = (-6).dp)) {
-              Icon24("people", size = 15.dp, tint = Tokens.text2); Spacer(Modifier.width(6.dp)); Text(note, fontSize = 13.sp, color = Tokens.text2)
+              Icon24("people", size = 15.dp, tint = Tokens.text2); Spacer(Modifier.width(6.dp)); Text(note, fontSize = 14.sp, color = Tokens.text2)
             }
           }
           if (current.optBoolean("canAdd")) QuickAdd(model, list?.optString("id"))
@@ -479,7 +461,7 @@ private fun MainList(model: TasksModel, s: JSONObject) {
       groups.forEach { g ->
         val key = g.optString("key")
         if (key.isNotEmpty()) item(key = "day-$key") {
-          SectionLabel(key, Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 28.dp, bottom = 6.dp).animateItem())
+          SectionLabel(key, Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(top = 24.dp, bottom = 8.dp).animateItem())
         }
         val items = objects(g.getJSONArray("items").toString())
         itemsIndexed(items, key = { _, it -> it.optString("container") + "/" + it.optString("id") }) { i, x ->
@@ -503,7 +485,7 @@ private fun QuickAdd(model: TasksModel, list: String?) {
   Row(
     Modifier.fillMaxWidth().padding(bottom = 16.dp)
       .then(if (focused) Modifier.border(4.dp, Tokens.accentSoft, RoundedCornerShape(18.dp)).padding(4.dp) else Modifier)
-      .height(54.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
+      .height(52.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface)
       .border(1.dp, if (focused) MaterialTheme.colorScheme.primary else Tokens.line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -511,13 +493,13 @@ private fun QuickAdd(model: TasksModel, list: String?) {
     Icon24("plus", size = 20.dp, stroke = 2.2f, tint = MaterialTheme.colorScheme.primary)
     BasicTextField(
       draft, { draft = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, interactionSource = src,
-      textStyle = TextStyle(fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+      textStyle = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
       keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
       keyboardActions = KeyboardActions(onDone = { if (draft.isNotBlank()) { model.add(draft, list); draft = "" } }),
-      decorationBox = { inner -> Box { if (draft.isEmpty()) Text("New task — try “call mom fri 5pm”", fontSize = 17.sp, color = Tokens.text3, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } },
+      decorationBox = { inner -> Box { if (draft.isEmpty()) Text("New task — try “call mom fri 5pm”", fontSize = 16.sp, color = Tokens.text3, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } },
     )
     AnimatedVisibility(preview != null, enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {
-      Text(preview ?: "", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Tokens.accentText, maxLines = 1,
+      Text(preview ?: "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Tokens.accentText, maxLines = 1,
         modifier = Modifier.clip(Pill.shape).background(Tokens.accentSoft).padding(horizontal = 10.dp, vertical = 4.dp))
     }
   }
@@ -532,7 +514,7 @@ private fun TaskRow(model: TasksModel, x: JSONObject, last: Boolean, modifier: M
   val ring = if (show.isNull("ring")) null else Colors.of(show.optString("ring"))
   ItemRow(
     x.optString("title"), modifier.alpha(fade), detail = x.text("notes").orEmpty(), done = done, last = last, onClick = { model.card = x },
-    leading = { Check(done, ring ?: MaterialTheme.colorScheme.primary, { model.toggle(x) }, Modifier.padding(top = 1.dp), enabled = canEdit) },
+    leading = { Check(done, ring ?: MaterialTheme.colorScheme.primary, { model.toggle(x) }, enabled = canEdit, description = if (done) "Mark as not done" else "Mark as done") },
     under = {
       val whenText = show.text("when")
       val listName = show.text("listName")
@@ -540,9 +522,10 @@ private fun TaskRow(model: TasksModel, x: JSONObject, last: Boolean, modifier: M
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           if (whenText != null) {
             val late = show.optBoolean("late")
-            Text(whenText, fontSize = 13.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal, color = if (late) MaterialTheme.colorScheme.error else Tokens.text2)
+            Text(whenText, fontSize = 14.sp, fontWeight = if (late) FontWeight.Medium else FontWeight.Normal, color = if (late) MaterialTheme.colorScheme.error else Tokens.text2, maxLines = 1)
           }
-          if (listName != null) Text(listName, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Colors.small(show.text("listColor")))
+          // A long list name ends in "…" (P9), the date beside it stays whole.
+          if (listName != null) Text(listName, Modifier.weight(1f, fill = false), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Colors.small(show.text("listColor")), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
     },
@@ -565,13 +548,13 @@ private fun TaskCard(model: TasksModel, x: JSONObject, s: JSONObject) {
       when (r) {
         "when" -> IconRow("clock", last = last) {
           val late = show.optBoolean("late")
-          Text(show.optString("when"), fontSize = 15.sp, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+          Text(show.optString("when"), fontSize = 16.sp, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
         "list" -> IconRow("list", last = last) {
           Box(Modifier.size(10.dp).clip(CircleShape).background(Colors.of(list!!.optString("color"))))
-          Text(list!!.optString("name"), fontSize = 15.sp)
+          Text(list!!.optString("name"), fontSize = 16.sp)
         }
-        else -> IconRow("notes", last = last, top = true) { Text(notes, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+        else -> IconRow("notes", last = last, top = true) { Text(notes, fontSize = 16.sp, modifier = Modifier.padding(vertical = 8.dp)) }
       }
     }
     if (canEdit) {
@@ -606,7 +589,7 @@ private fun TaskEditor(model: TasksModel, x: JSONObject, s: JSONObject) {
       Select(listOf("" to "No list") + lists.map { it.optString("id") to it.optString("name") }, list, plain = true) { list = it }
     },
   ) {
-    IconRow("notes", top = true) { WebField(notes, { notes = it }, Modifier.weight(1f), placeholder = "Notes", singleLine = false, minHeight = 46.dp, border = false, textStyle = TextStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)) }
+    IconRow("notes", top = true) { WebField(notes, { notes = it }, Modifier.weight(1f), placeholder = "Notes", singleLine = false, minHeight = 46.dp, border = false, textStyle = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)) }
     IconRow("calendar") { DateField(due, Modifier.weight(1f), plain = true, onClear = { due = null }) { due = it } }
     IconRow("clock", last = true) { TimeField(time, { time = it }, Modifier.width(110.dp), placeholder = "No time", optional = true, plain = true, atStart = true); Spacer(Modifier.weight(1f)) }
   }
@@ -625,7 +608,7 @@ private fun ListSheet(model: TasksModel, start: JSONObject) {
     DetailSheet(name, close) {
       Spacer(Modifier.height(6.dp))
       IconRow("people", last = true) {
-        Text("${from.optString("name")} shares this list with you. " + if (start.optBoolean("canWrite")) "You can both change it." else "You can view it, but not change it.", fontSize = 15.sp)
+        Text("${from.optString("name")} shares this list with you. " + if (start.optBoolean("canWrite")) "You can both change it." else "You can view it, but not change it.", fontSize = 16.sp)
       }
       FormActions(lead = { Btn("Leave list", { model.deleteList(id!!) }, kind = BtnKind.Danger) }) {}
     }
@@ -645,7 +628,7 @@ private fun ListSheet(model: TasksModel, start: JSONObject) {
       if (id != null) {
         val shared = (start.optJSONArray("sharedWith")?.length() ?: 0) > 0
         IconRow("share", Modifier.clickable { model.share(id) }, last = true) {
-          Text(if (shared) start.optString("note") else "Share list…", fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(if (shared) start.optString("note") else "Share list…", fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
     }
