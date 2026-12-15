@@ -321,7 +321,7 @@ struct Sidebar: View {
                         SidebarRow(title: sm.name.string, selected: model.view == sm.id) {
                             mark(listTint(sm.color.string), sm.icon.string, SidebarMetrics.icon)
                         } trailing: {
-                            Text("\(sm.count.int)")
+                            SidebarCount(sm.count.int)
                         } action: { model.go(sm.id); closePeek() }
                     }
                     if !s.lists.array.isEmpty {
@@ -333,7 +333,7 @@ struct Sidebar: View {
                         } trailing: {
                             HStack(spacing: 6) {
                                 if l.shared.bool { Ico("people", size: 14).uuobHint(l.note.string) }
-                                Text("\(l.count.int)")
+                                SidebarCount(l.count.int)
                             }
                         } action: { model.go(l.id); closePeek() }
                     }
