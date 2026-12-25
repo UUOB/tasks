@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tasks
+Comment=Tasks, kept in your own UUOB
+Exec=uuob-tasks
+Icon=app.uuob.tasks
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=todo;list;reminders;
+StartupNotify=true
+StartupWMClass=app.uuob.tasks

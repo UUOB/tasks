@@ -2,7 +2,7 @@
 
 **Simple to-do lists, kept on your own devices.**
 
-**[Download](https://github.com/jachymri/uuob-releases)** for Android and Mac · Built for **[UUOB](https://github.com/UUOB/uuob)**
+**[Download](https://github.com/jachymri/uuob-releases)** for Android, Mac and Linux · Built for **[UUOB](https://github.com/UUOB/uuob)**
 
 ## Built for UUOB
 
