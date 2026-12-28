@@ -490,7 +490,7 @@ impl Tasks {
         }
         let pop_box = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).build();
         pop_box.append(&cal);
-        let none = gtk::Button::builder().label("No date").css_classes(["flat"]).build();
+        let none = gtk::Button::builder().label("No date").css_classes(["flat", "plain"]).build();
         pop_box.append(&none);
         let pop = gtk::Popover::builder().child(&pop_box).build();
         date_btn.set_popover(Some(&pop));
@@ -543,7 +543,7 @@ fn style() {
          dropdown.flat > button { background: none; box-shadow: none; padding: 3px 6px; }
 ",
     );
-    gtk::style_context_add_provider_for_display(&gdk::Display::default().expect("display"), &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    gtk::style_context_add_provider_for_display(&gdk::Display::default().expect("display"), &css, uuob_kit_gtk::PRIORITY);
 }
 
 /// Add or edit a list (the kit's editor): its name, colour and sharing; or,
